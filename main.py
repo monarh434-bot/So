@@ -19,6 +19,29 @@ DEFAULT_CONFIG = {
 }
 
 
+def normalize_session_string(s: str) -> str:
+    if s is None:
+        return ""
+    s = str(s).strip()
+    if "=" in s and s.lower().startswith("session string"):
+        s = s.split("=", 1)[1].strip()
+    # normalize common unicode dashes copied from chat/editor
+    s = (
+        s.replace("—", "-")
+         .replace("–", "-")
+         .replace("−", "-")
+         .replace("\u00a0", "")
+         .replace(" ", "")
+         .replace("\n", "")
+         .replace("\r", "")
+         .replace("\t", "")
+    )
+    # strip surrounding quotes if user pasted them
+    if len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        s = s[1:-1].strip()
+    return s
+
+
 def load_config():
     if not os.path.exists(CONFIG_FILE):
         return DEFAULT_CONFIG.copy()
@@ -38,6 +61,7 @@ def save_config(cfg):
 
 
 config = load_config()
+SESSION_STRING = normalize_session_string(SESSION_STRING)
 
 client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
 
@@ -45,13 +69,13 @@ client = TelegramClient(StringSession(SESSION_STRING), API_ID, API_HASH)
 @client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/helpme$"))
 async def cmd_help(event):
     await event.reply(
-        "Команды:\\n"
-        "/grouplook — сохранить текущую группу\\n"
-        "/grouplook -1001234567890 — сохранить группу по ID\\n"
-        "/botlook — сохранить текущий чат как получателя\\n"
-        "/botlook @username_bot — сохранить бота вручную\\n"
-        "/mode file — отправка как файл\\n"
-        "/mode forward — пересылка форвардом\\n"
+        "Команды:\n"
+        "/grouplook — сохранить текущую группу\n"
+        "/grouplook -1001234567890 — сохранить группу по ID\n"
+        "/botlook — сохранить текущий чат как бота/получателя\n"
+        "/botlook @username_bot — сохранить бота вручную\n"
+        "/mode file — отправка фото как файл\n"
+        "/mode forward — пересылка фото форвардом\n"
         "/status — текущие настройки"
     )
 
@@ -59,14 +83,14 @@ async def cmd_help(event):
 @client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/status$"))
 async def cmd_status(event):
     await event.reply(
-        "Текущие настройки:\\n"
-        f"source_chat: {config.get('source_chat')}\\n"
-        f"target_bot: {config.get('target_bot')}\\n"
+        "Текущие настройки:\n"
+        f"source_chat: {config.get('source_chat')}\n"
+        f"target_bot: {config.get('target_bot')}\n"
         f"forward_mode: {config.get('forward_mode')}"
     )
 
 
-@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/mode\\s+(file|forward)$"))
+@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/mode\s+(file|forward)$"))
 async def cmd_mode(event):
     mode = event.pattern_match.group(1).lower()
     config["forward_mode"] = mode
@@ -74,7 +98,7 @@ async def cmd_mode(event):
     await event.reply(f"Режим отправки сохранён: {mode}")
 
 
-@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/grouplook(?:\\s+(-?\\d+))?$"))
+@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/grouplook(?:\s+(-?\d+))?$"))
 async def cmd_grouplook(event):
     manual_id = event.pattern_match.group(1)
 
@@ -89,7 +113,7 @@ async def cmd_grouplook(event):
     await event.reply(f"Текущая группа сохранена: {event.chat_id}")
 
 
-@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/botlook(?:\\s+(.+))?$"))
+@client.on(events.NewMessage(outgoing=True, pattern=r"(?i)^/botlook(?:\s+(.+))?$"))
 async def cmd_botlook(event):
     manual_target = event.pattern_match.group(1)
 
@@ -117,10 +141,8 @@ async def forward_photo_handler(event):
     try:
         if config.get("source_chat") is None or config.get("target_bot") is None:
             return
-
         if event.chat_id != config["source_chat"]:
             return
-
         if not event.photo:
             return
 
@@ -152,11 +174,22 @@ async def forward_photo_handler(event):
 
 
 async def main():
-    await client.connect()
+    print(f"[DEBUG] SESSION len={len(SESSION_STRING)}")
+    print(f"[DEBUG] SESSION preview start={SESSION_STRING[:12]!r} end={SESSION_STRING[-12:]!r}")
 
-    if not await client.is_user_authorized():
+    if not SESSION_STRING or SESSION_STRING == "YOUR_SESSION_STRING":
+        raise RuntimeError("Сессия пустая. Впиши SESSION_STRING в main.py")
+
+    try:
+        await client.connect()
+    except Exception as e:
+        raise RuntimeError(f"Не удалось подключиться с этой сессией: {e}")
+
+    authorized = await client.is_user_authorized()
+    if not authorized:
         raise RuntimeError(
-            "Сессия невалидна или пустая. Проверь SESSION_STRING в main.py"
+            "Сессия невалидна. Проверь, что вставил только значение SESSION_STRING без лишнего текста, "
+            "и что дефисы обычные '-' а не длинные тире."
         )
 
     me = await client.get_me()

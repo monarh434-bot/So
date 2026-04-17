@@ -1,15 +1,6 @@
-1) Открой main.py
-2) Впиши API_ID, API_HASH, SESSION_STRING прямо в main.py
-3) Залей в GitHub
-4) Подключи репозиторий к Railway
-5) Стартовая команда уже задана в Procfile
+Открой main.py и впиши:
+- API_ID
+- API_HASH
+- SESSION_STRING
 
-Команды внутри userbot:
-/grouplook
-/grouplook -1001234567890
-/botlook
-/botlook @username_bot
-/mode file
-/mode forward
-/status
-/helpme
+Если копировал SESSION_STRING из чата/заметок, этот main.py сам исправит длинные тире на обычные дефисы.
